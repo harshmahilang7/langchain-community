@@ -120,3 +120,33 @@ def test_visit_structured_query_operation(translator: RedisTranslator) -> None:
     actual_query, actual_filter = translator.visit_structured_query(structured_query)
     assert actual_query == query
     assert str(actual_filter["filter"]) == str(expected_filter)
+
+
+def test_visit_operation_like_escapes_redisearch_breakout() -> None:
+    schema = RedisModel(
+        text=[TextFieldSchema(name="tag")],
+        tag=[TagFieldSchema(name="tenant")],
+    )
+    translator = RedisTranslator(schema=schema)
+    query = Operation(
+        operator=Operator.AND,
+        arguments=[
+            Comparison(comparator=Comparator.EQ, attribute="tenant", value="A"),
+            Comparison(
+                comparator=Comparator.LIKE,
+                attribute="tag",
+                value="x)) | (@tenant:{B} @tag:(x",
+            ),
+        ],
+    )
+    rendered = str(translator.visit_operation(query))
+    assert rendered != "(@tenant:{A} @tag:(x)) | (@tenant:{B} @tag:(x))"
+    assert rendered == (
+        r"(@tenant:{A} @tag:(x\)\) \| \(\@tenant:\{B\} \@tag:\(x))"
+    )
+
+
+def test_redis_text_escapes_quotes_and_delimiters_preserving_wildcards() -> None:
+    assert str(RedisText("bar") % "baz*") == "@bar:(baz*)"
+    assert str(RedisText("bar") == 'a"b\\c') == r'@bar:("a\"b\\c")'
+    assert str(RedisText("bar") != 'a"b\\c') == r'(-@bar:"a\"b\\c")'

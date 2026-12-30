@@ -1,3 +1,4 @@
+import re
 from enum import Enum
 from functools import wraps
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
@@ -310,6 +311,14 @@ class RedisNum(RedisFilterField):
         return RedisFilterExpression(str(self))
 
 
+_REDISEARCH_SYNTAX_DELIMITERS_RE = re.compile(r'([()|@{}\\"])')
+
+
+def _escape_redisearch_text(value: str) -> str:
+    """Escape RediSearch query syntax delimiters in text filter values."""
+    return _REDISEARCH_SYNTAX_DELIMITERS_RE.sub(r"\\\1", value)
+
+
 class RedisText(RedisFilterField):
     """RedisFilterField representing a text field in a Redis index."""
 
@@ -376,7 +385,7 @@ class RedisText(RedisFilterField):
 
         return self.OPERATOR_MAP[self._operator] % (
             self._field,
-            self._value,
+            _escape_redisearch_text(self._value),
         )
 
 
